@@ -1,0 +1,91 @@
+/* Data Exploration */
+/* 1. Check what tables exist in the database */
+SELECT name
+FROM sqlite_master
+WHERE type = 'table';
+
+/* 2. Preview Customer table (first 5 rows) */
+SELECT FirstName, LastName, Country
+FROM Customer
+LIMIT 5;
+
+/* 3. Preview Invoice table (first 5 rows) */
+SELECT *
+FROM Invoice
+LIMIT 5;
+/*Basic Metrics*/
+/* 4. Count how many invoices exist */
+SELECT COUNT(*) AS TotalInvoices
+FROM Invoice;
+
+/* 5. Calculate total revenue (all-time) */
+SELECT SUM(Total) AS TotalRevenue
+FROM Invoice;
+/*Sales Analysis*/
+/* 6. Revenue per region (BillingCountry) */
+SELECT BillingCountry,
+       SUM(Total) AS Revenue
+FROM Invoice
+GROUP BY BillingCountry
+ORDER BY Revenue DESC;
+
+/* 7. Top 10 best-selling tracks (by units sold) */
+SELECT t.Name AS TrackName,
+       SUM(il.Quantity) AS UnitsSold
+FROM InvoiceLine il
+JOIN Track t ON il.TrackId = t.TrackId
+GROUP BY t.Name
+ORDER BY UnitsSold DESC
+LIMIT 10;
+
+/* 8. Top 10 artists by revenue */
+SELECT ar.Name AS Artist,
+       SUM(il.Quantity * il.UnitPrice) AS Revenue
+FROM InvoiceLine il
+JOIN Track t ON il.TrackId = t.TrackId
+JOIN Album al ON t.AlbumId = al.AlbumId
+JOIN Artist ar ON al.ArtistId = ar.ArtistId
+GROUP BY ar.Name
+ORDER BY Revenue DESC
+LIMIT 10;
+/*Time Analysis*/
+/* 9. Monthly revenue trend */
+SELECT strftime('%Y-%m', InvoiceDate) AS Month,
+       SUM(Total) AS Revenue
+FROM Invoice
+GROUP BY Month
+ORDER BY Month;
+
+/* 10. Best month by revenue */
+SELECT strftime('%Y-%m', InvoiceDate) AS Month,
+       SUM(Total) AS Revenue
+FROM Invoice
+GROUP BY Month
+ORDER BY Revenue DESC
+LIMIT 1;
+/*Window Functions*/
+/* 11. Top-selling track per country */
+SELECT Country, TrackName, TotalRevenue
+FROM (
+    SELECT c.Country,
+           t.Name AS TrackName,
+           SUM(il.Quantity * il.UnitPrice) AS TotalRevenue,
+           RANK() OVER (
+                PARTITION BY c.Country
+                ORDER BY SUM(il.Quantity * il.UnitPrice) DESC
+           ) AS rnk
+    FROM InvoiceLine il
+    JOIN Invoice i ON il.InvoiceId = i.InvoiceId
+    JOIN Customer c ON i.CustomerId = c.CustomerId
+    JOIN Track t ON il.TrackId = t.TrackId
+    GROUP BY c.Country, t.Name
+) ranked
+WHERE rnk = 1;
+
+/* 12. Monthly revenue with running total */
+SELECT strftime('%Y-%m', InvoiceDate) AS Month,
+       SUM(Total) AS MonthlyRevenue,
+       SUM(SUM(Total)) OVER (ORDER BY strftime('%Y-%m', InvoiceDate)) AS RunningTotal
+FROM Invoice
+GROUP BY Month
+ORDER BY Month;
